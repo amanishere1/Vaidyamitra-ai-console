@@ -111,7 +111,8 @@ export default function App() {
 
   const clinicalSynthesis = 
     analysisResult?.rag_result?.clinical_synthesis || 
-    analysisResult?.clinical_synthesis;
+    analysisResult?.clinical_synthesis ||
+    (analysisResult?.clinical_summary ? { clinical_summary: analysisResult.clinical_summary, insights: analysisResult.clinical_summary } : null);
 
   const isVerified = 
     analysisResult?.rag_result?.is_verified ?? 
