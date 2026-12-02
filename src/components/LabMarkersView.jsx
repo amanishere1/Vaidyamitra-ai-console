@@ -7,54 +7,62 @@ export const LabMarkersView = ({ labReport }) => {
   }
 
   const { markers } = labReport;
-  const abnormalCount = markers.filter(m => m.is_abnormal).length;
+  const abnormalCount = markers.filter((m) => m.is_abnormal).length;
 
   return (
-    <div className="bg-[#111f17] border border-[#1c382b] rounded-xl p-4 shadow-xl">
-      <div className="flex items-center justify-between mb-3 border-b border-[#1c382b] pb-2.5">
+    <div className="glass-subcard rounded-xl p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3 border-b border-white/[0.07] pb-2.5">
         <div className="flex items-center gap-2">
-          <FileCheck className="w-4 h-4 text-[#4ade80]" />
-          <h3 className="text-xs font-semibold text-white uppercase tracking-wider">
+          <div className="p-1.5 rounded-lg bg-cyan-500/10 border border-cyan-400/25">
+            <FileCheck className="w-3.5 h-3.5 text-cyan-400" />
+          </div>
+          <h3 className="text-xs font-bold text-white uppercase tracking-wider font-display">
             PyMuPDF Extracted Clinical Lab Biomarkers
           </h3>
         </div>
         <div className="flex items-center gap-2 text-xs">
-          <span className="text-emerald-400/80 font-mono">
+          <span className="text-slate-400 font-mono text-[11px]">
             {markers.length} detected
           </span>
           {abnormalCount > 0 && (
-            <span className="px-2 py-0.5 rounded-full bg-red-950 text-red-300 border border-red-800 text-[10px] font-bold">
+            <span className="px-2.5 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-400/35 text-[10px] font-bold font-mono flex items-center gap-1">
+              <AlertCircle className="w-3 h-3" />
               {abnormalCount} Abnormal
             </span>
           )}
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         {markers.map((marker, idx) => (
           <div
             key={idx}
-            className={`px-3 py-2 rounded-lg border text-xs transition-all flex flex-col gap-0.5 ${
+            className={`px-3 py-2.5 rounded-xl border text-xs transition-all flex flex-col gap-1 ${
               marker.is_abnormal
-                ? 'bg-red-950/40 border-red-800/80 text-red-200'
-                : 'bg-[#0a0f0d] border-[#1c382b] text-emerald-200'
+                ? 'bg-rose-950/35 border-rose-500/40 text-rose-100'
+                : 'bg-white/[0.02] border-white/[0.07] text-slate-200'
             }`}
           >
-            <div className="flex items-center justify-between gap-3">
-              <span className="font-semibold text-white truncate">
-                {marker.name}
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold text-white truncate flex items-center gap-1.5">
+                {marker.is_abnormal ? (
+                  <AlertCircle className="w-3.5 h-3.5 text-rose-400 shrink-0" />
+                ) : (
+                  <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                )}
+                <span className="truncate">{marker.name}</span>
               </span>
               <span
-                className={`text-[10px] font-bold px-1.5 py-0.2 rounded font-mono ${
+                className={`text-[10px] font-bold px-2 py-0.5 rounded-md font-mono tabular-nums shrink-0 ${
                   marker.is_abnormal
-                    ? 'bg-red-900 text-red-200'
-                    : 'bg-emerald-950 text-emerald-400'
+                    ? 'bg-rose-500/25 text-rose-200 border border-rose-400/30'
+                    : 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/25'
                 }`}
               >
                 {marker.value} {marker.unit}
               </span>
             </div>
-            <div className="text-[10px] opacity-80 truncate mt-0.5">
+            <div className="text-[11px] text-slate-400 leading-snug line-clamp-2">
               {marker.interpretation}
             </div>
           </div>

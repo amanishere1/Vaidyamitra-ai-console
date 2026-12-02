@@ -1,74 +1,72 @@
-import React, { useState } from 'react';
-import { 
-  HeartPulse, 
-  Sparkles, 
-  ShieldCheck, 
-  BookOpen, 
-  RotateCcw, 
-  AlertCircle, 
-  Activity, 
-  CheckCircle2, 
-  Stethoscope, 
-  FileText,
-  Search,
-  Layers,
-  ChevronRight
+import React, { useState, useEffect } from 'react';
+import {
+  HeartPulse,
+  ShieldCheck,
+  BookOpen,
+  RotateCcw,
+  AlertCircle,
+  Activity,
+  Sparkles,
+  Stethoscope,
+  FlaskConical,
+  ArrowLeft
 } from 'lucide-react';
 import { IntakePanel } from './components/IntakePanel';
-import { SafetyBanner } from './components/SafetyBanner';
-import { LabMarkersView } from './components/LabMarkersView';
-import { VyadhiCard } from './components/VyadhiCard';
+import { HeroDiagnosisCard } from './components/HeroDiagnosisCard';
+import { SamhitaPerspectivesGrid } from './components/SamhitaPerspectivesGrid';
 import { ClinicalSynthesisView } from './components/ClinicalSynthesisView';
+import { ExaminationAndWorkupSection } from './components/ExaminationAndWorkupSection';
 import { DisclaimerFooter } from './components/DisclaimerFooter';
+import { INITIAL_CASE_SHEET } from './data/sampleCases';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000/api/analyze';
+const HEALTH_URL = API_URL.replace(/\/api\/analyze\/?$/, '/api/health');
 
 export default function App() {
-  const [formData, setFormData] = useState({
-    age: '',
-    gender: 'Female',
-    ritu: 'Hemanta',
-    isPregnant: false,
-    isLactating: false,
-    lakshanas: '',
-  });
+  const [caseSheet, setCaseSheet] = useState(() =>
+    JSON.parse(JSON.stringify(INITIAL_CASE_SHEET))
+  );
 
   const [labFile, setLabFile] = useState(null);
   const [analysisResult, setAnalysisResult] = useState(null);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState(null);
+  const [indexedCount, setIndexedCount] = useState(15);
+
+  useEffect(() => {
+    fetch(HEALTH_URL)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.indexed_vyadhis) setIndexedCount(d.indexed_vyadhis);
+      })
+      .catch(() => {});
+  }, []);
 
   const handleReset = () => {
-    setFormData({
-      age: '',
-      gender: 'Female',
-      ritu: 'Hemanta',
-      isPregnant: false,
-      isLactating: false,
-      lakshanas: '',
-    });
+    setCaseSheet(JSON.parse(JSON.stringify(INITIAL_CASE_SHEET)));
     setLabFile(null);
     setAnalysisResult(null);
     setErrorMessage(null);
   };
 
   const handleAnalyze = async () => {
-    if (!formData.lakshanas.trim()) {
-      setErrorMessage("Please enter patient Lakshanas (symptoms) or select a sample case.");
-      return;
-    }
-
     setIsLoading(true);
     setErrorMessage(null);
 
     try {
+      const payloadSheet = {
+        ...caseSheet,
+        demographics: {
+          ...caseSheet.demographics,
+          age:
+            caseSheet.demographics.age === '' || caseSheet.demographics.age === null
+              ? null
+              : Number(caseSheet.demographics.age),
+        },
+      };
+
       const data = new FormData();
-      if (formData.age) data.append('age', formData.age.toString());
-      data.append('gender', formData.gender);
-      data.append('ritu', formData.ritu);
-      data.append('is_pregnant', formData.isPregnant ? 'true' : 'false');
-      data.append('is_lactating', formData.isLactating ? 'true' : 'false');
-      data.append('lakshanas', formData.lakshanas);
+      data.append('case_sheet', JSON.stringify(payloadSheet));
 
       if (labFile) {
         data.append('lab_report', labFile);
@@ -87,102 +85,105 @@ export default function App() {
       const result = await response.json();
       setAnalysisResult(result);
     } catch (err) {
-      console.error("Clinical analysis failed:", err);
+      console.error('Clinical analysis failed:', err);
       setErrorMessage(
-        err.message || "Failed to connect to VaidyaMitra-AI backend. Ensure the FastAPI server is running on http://localhost:8000."
+        `${err.message || 'Failed to connect to backend.'} (Endpoint: ${API_URL} — ensure FastAPI server is running on port 8000)`
       );
     } finally {
       setIsLoading(false);
     }
   };
 
-  const topMatches = 
-    analysisResult?.rag_result?.top_matches || 
-    analysisResult?.retrieval?.matches || 
-    analysisResult?.matches || 
-    analysisResult?.top_matches || 
+  const topMatches =
+    analysisResult?.rag_result?.top_matches ||
+    analysisResult?.retrieval?.matches ||
     [];
 
-  const safetyReport = 
-    analysisResult?.safety_report || 
-    analysisResult?.safety;
+  const topMatch = topMatches[0] || null;
+  const otherMatches = topMatches.slice(1);
 
-  const labReport = analysisResult?.lab_report;
+  const safetyReport =
+    analysisResult?.safety_report ||
+    analysisResult?.safety ||
+    null;
 
-  const clinicalSynthesis = 
-    analysisResult?.rag_result?.clinical_synthesis || 
+  const labReport = analysisResult?.lab_report || null;
+
+  const clinicalSynthesis =
     analysisResult?.clinical_synthesis ||
-    (analysisResult?.clinical_summary ? { clinical_summary: analysisResult.clinical_summary, insights: analysisResult.clinical_summary } : null);
+    analysisResult?.rag_result?.clinical_synthesis ||
+    (analysisResult?.clinical_summary ? { clinical_summary: analysisResult.clinical_summary } : null);
 
-  const isVerified = 
-    analysisResult?.rag_result?.is_verified ?? 
-    analysisResult?.retrieval?.is_verified ?? 
+  const isVerified =
+    analysisResult?.retrieval?.is_verified ??
+    analysisResult?.rag_result?.is_verified ??
     true;
 
-  const unverifiedReason = 
-    analysisResult?.rag_result?.unverified_reason || 
-    (analysisResult?.retrieval?.is_verified === false ? analysisResult?.retrieval?.verification_status : null);
+  const unverifiedReason =
+    analysisResult?.rag_result?.unverified_reason ||
+    (isVerified === false ? analysisResult?.retrieval?.verification_status : null);
 
   return (
-    <div className="min-h-screen bg-[#0a0f0d] text-emerald-100 flex flex-col font-sans selection:bg-emerald-500 selection:text-black">
+    <div className="min-h-screen clinical-grid-bg text-slate-100 flex flex-col font-clinical">
       {/* ── TOP CLINICAL HEADER ── */}
-      <header className="bg-[#0f1f16]/95 border-b border-[#1c382b] backdrop-blur sticky top-0 z-30 shadow-xl">
-        <div className="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <header className="sticky top-0 z-30 bg-[#050a08]/82 backdrop-blur-2xl border-b border-white/[0.08] shadow-[0_8px_30px_rgba(0,0,0,0.45)]">
+        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
           {/* Brand & Emblem */}
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#4ade80] to-emerald-800 p-0.5 shadow-lg shadow-emerald-950">
-              <div className="w-full h-full bg-[#0a0f0d] rounded-[10px] flex items-center justify-center">
-                <HeartPulse className="w-5 h-5 text-[#4ade80]" />
+          <div className="flex items-center gap-3.5">
+            <div className="relative w-10 h-10 rounded-2xl bg-gradient-to-br from-emerald-400 via-teal-400 to-amber-300 p-[1.5px] shadow-[0_0_24px_rgba(52,211,153,0.28)]">
+              <div className="w-full h-full bg-[#060c0a] rounded-[14.5px] flex items-center justify-center">
+                <HeartPulse className="w-5 h-5 text-emerald-400" />
               </div>
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-lg font-black tracking-wider text-white">
-                  VaidyaMitra<span className="text-[#4ade80] font-normal">-AI</span>
+              <div className="flex items-center gap-2 flex-wrap">
+                <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-white font-display">
+                  Vaidya<span className="bg-gradient-to-r from-emerald-400 to-teal-300 bg-clip-text text-transparent">Mitra</span>
+                  <span className="text-slate-400 font-semibold text-sm ml-0.5">-AI</span>
                 </h1>
-                <span className="text-xs px-2 py-0.5 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-800/80 font-sanskrit font-semibold">
+                <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-400/25 font-sanskrit font-semibold">
                   वैद्यमित्र
                 </span>
-                <span className="hidden sm:inline-block text-[10px] uppercase font-bold tracking-widest px-1.5 py-0.5 rounded bg-emerald-900/50 text-emerald-300 border border-emerald-800 font-mono">
-                  BAMS Copilot
+                <span className="hidden sm:inline-flex items-center gap-1 text-[10px] uppercase font-bold tracking-widest px-2 py-0.5 rounded-md bg-emerald-500/10 text-emerald-300 border border-emerald-400/20 font-mono">
+                  8-Step Triage CDSS
                 </span>
               </div>
-              <p className="text-[11px] text-emerald-400/80">
-                Samhita-Grounded Diagnostic Intelligence & 6-Layer Deterministic Patient Safety
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                Samhita Diagnostic Differential, Bedside Pariksha &amp; Red-Flag Emergency Guardrails
               </p>
             </div>
           </div>
 
           {/* Quick Badges & Controls */}
           <div className="flex items-center gap-2.5">
-            <div className="hidden md:flex items-center gap-1.5 text-xs px-3 py-1 rounded-full bg-[#111f17] border border-[#1c382b] text-emerald-300">
-              <BookOpen className="w-3.5 h-3.5 text-emerald-400" />
-              <span>10 Classical Vyadhis</span>
+            <div className="hidden md:flex items-center gap-2 text-xs px-3 py-1.5 rounded-full bg-white/[0.03] border border-white/[0.08] text-slate-300">
+              <BookOpen className="w-3.5 h-3.5 text-amber-300" />
+              <span className="font-medium tabular-nums">{indexedCount} Classical Vyadhis</span>
             </div>
-            <div className="hidden lg:flex items-center gap-1.5 text-xs px-3 py-1 rounded-full bg-[#111f17] border border-[#1c382b] text-emerald-300">
-              <ShieldCheck className="w-3.5 h-3.5 text-[#4ade80]" />
-              <span>100% Deterministic Safety</span>
+            <div className="hidden lg:flex items-center gap-2 text-xs px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-400/20 text-emerald-200">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+              <span className="font-medium">Zero-Chikitsa Safety Mode</span>
             </div>
             <button
               type="button"
               onClick={handleReset}
-              className="flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg bg-[#14261c] hover:bg-[#1a3827] text-emerald-300 border border-[#1c382b] transition hover:text-white"
-              title="Reset Case"
+              className="flex items-center gap-1.5 text-xs font-medium px-3.5 py-1.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.09] text-slate-200 border border-white/10 hover:border-emerald-400/40 transition-all duration-200 active:scale-[0.98]"
+              title="Reset Case Sheet"
             >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Reset</span>
+              <RotateCcw className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Reset Sheet</span>
             </button>
           </div>
         </div>
       </header>
 
       {/* ── MAIN WORKSPACE CONTENT ── */}
-      <main className="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* ── LEFT COLUMN: ROGI INTAKE & LAB INGESTION ── */}
+      <main className="flex-1 max-w-[1440px] w-full mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* ── LEFT COLUMN: 8-STEP CLINICAL CASE SHEET INTAKE ── */}
         <section className="lg:col-span-5 xl:col-span-5 w-full">
           <IntakePanel
-            formData={formData}
-            setFormData={setFormData}
+            caseSheet={caseSheet}
+            setCaseSheet={setCaseSheet}
             labFile={labFile}
             setLabFile={setLabFile}
             onAnalyze={handleAnalyze}
@@ -190,21 +191,23 @@ export default function App() {
           />
         </section>
 
-        {/* ── RIGHT COLUMN: DIAGNOSTIC POSSIBILITIES & SAFETY REPORT ── */}
-        <section className="lg:col-span-7 xl:col-span-7 w-full flex flex-col gap-5">
+        {/* ── RIGHT COLUMN: 4-SECTION DIAGNOSTIC, EXAMINATION & TRIAGE FLOW ── */}
+        <section className="lg:col-span-7 xl:col-span-7 w-full flex flex-col gap-6">
           {/* Error Alert */}
           {errorMessage && (
-            <div className="bg-red-950/80 border-2 border-[#f87171] rounded-xl p-4 text-xs text-red-200 shadow-2xl flex items-start gap-3">
-              <AlertCircle className="w-5 h-5 text-[#f87171] shrink-0 mt-0.5" />
+            <div className="bg-rose-950/75 backdrop-blur-xl border border-rose-500/60 rounded-2xl p-4 text-xs text-rose-100 shadow-[0_12px_40px_rgba(244,63,94,0.2)] flex items-start gap-3">
+              <div className="p-2 rounded-xl bg-rose-500/20 border border-rose-400/30 shrink-0">
+                <AlertCircle className="w-5 h-5 text-rose-400" />
+              </div>
               <div className="flex-1">
-                <div className="font-bold text-red-300 uppercase tracking-wider text-xs">
+                <div className="font-bold text-rose-200 uppercase tracking-wider text-xs font-display">
                   Clinical Intake Error
                 </div>
-                <div className="mt-1 leading-relaxed">{errorMessage}</div>
+                <div className="mt-1 leading-relaxed text-rose-100/85">{errorMessage}</div>
                 <button
                   type="button"
                   onClick={handleAnalyze}
-                  className="mt-2 px-3 py-1 rounded bg-red-900 hover:bg-red-800 text-white font-bold transition text-[11px]"
+                  className="mt-2.5 px-3.5 py-1.5 rounded-lg bg-rose-500 hover:bg-rose-400 text-slate-950 font-bold transition text-[11px]"
                 >
                   Retry Analysis
                 </button>
@@ -214,200 +217,147 @@ export default function App() {
 
           {/* Loading Skeleton */}
           {isLoading && (
-            <div className="bg-[#111f17] border border-[#1c382b] rounded-xl p-8 shadow-2xl flex flex-col items-center justify-center text-center space-y-5 animate-pulse">
-              <div className="w-14 h-14 rounded-2xl bg-[#1c382b] flex items-center justify-center text-[#4ade80] border border-emerald-500/40">
-                <Activity className="w-8 h-8 animate-spin text-[#4ade80]" />
+            <div className="glass-card rounded-2xl p-8 flex flex-col items-center justify-center text-center space-y-5">
+              <div className="relative w-16 h-16 rounded-2xl bg-gradient-to-br from-emerald-500/20 to-teal-500/10 flex items-center justify-center border border-emerald-400/30 shadow-[0_0_30px_rgba(52,211,153,0.2)]">
+                <Activity className="w-8 h-8 animate-spin text-emerald-400" />
               </div>
               <div>
-                <h3 className="text-base font-bold text-white tracking-wide">
-                  Performing Multi-Modal Samhita Analysis...
+                <h3 className="text-base font-bold text-white tracking-tight font-display">
+                  Executing 8-Step Samhita Diagnosis &amp; Red-Flag Triage...
                 </h3>
-                <p className="text-xs text-emerald-400/80 mt-1">
-                  Cross-referencing symptoms across classical texts and evaluating deterministic safety guardrails.
+                <p className="text-xs text-slate-400 mt-1">
+                  Synthesizing PC, SOCRATES, ROS &amp; PyMuPDF Biomarkers across Charaka, Sushruta &amp; Madhava Nidana.
                 </p>
               </div>
 
-              {/* Progress Steps Indicators */}
-              <div className="w-full max-w-md bg-[#0a0f0d] border border-[#1c382b] rounded-lg p-3 text-left space-y-2 text-xs">
-                <div className="flex items-center gap-2 text-emerald-300">
-                  <span className="w-2 h-2 rounded-full bg-[#4ade80] animate-ping" />
-                  <span>1. PyMuPDF Lab Biomarker Extraction (CRP, ESR, Hb, RF)</span>
-                </div>
-                <div className="flex items-center gap-2 text-emerald-300">
-                  <span className="w-2 h-2 rounded-full bg-[#4ade80] animate-ping" />
-                  <span>2. Hybrid Search (Qdrant Vector + rank_bm25 on Lakshanas)</span>
-                </div>
-                <div className="flex items-center gap-2 text-emerald-300">
-                  <span className="w-2 h-2 rounded-full bg-[#4ade80] animate-ping" />
-                  <span>3. 6-Layer Deterministic Safety Guardrail Check</span>
-                </div>
-                <div className="flex items-center gap-2 text-emerald-300">
-                  <span className="w-2 h-2 rounded-full bg-[#4ade80] animate-ping" />
-                  <span>4. AyurParam 2.9B Posology & Chikitsa Sutra Synthesis</span>
-                </div>
+              <div className="w-full max-w-md glass-subcard rounded-xl p-4 text-left space-y-2.5 text-xs">
+                {[
+                  '1. Parsing 8-Step Case Sheet & PyMuPDF Lab Biomarkers',
+                  '2. Hybrid Qdrant + BM25 Retrieval across Classical Samhitas',
+                  '3. Deterministic Emergency, PMH, Allergy & ROS Triage Guards',
+                  '4. Generating Structured 3–4 Line AyurParam Synthesis (<100w)',
+                ].map((step, i) => (
+                  <div key={i} className="flex items-center gap-2.5 text-slate-200">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                    <span>{step}</span>
+                  </div>
+                ))}
               </div>
             </div>
           )}
 
-          {/* Results View */}
+          {/* STRICT 4-SECTION RESULTS ORDER (TOP-TO-BOTTOM) */}
           {!isLoading && analysisResult && (
-            <div className="space-y-5">
-              {/* Report Header Banner */}
-              <div className="bg-gradient-to-r from-[#14291e] to-[#111f17] border border-[#1c382b] rounded-xl p-4 shadow-xl flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold uppercase tracking-wider text-emerald-400 font-mono">
-                      Diagnostic Possibilities Report
-                    </span>
-                    <span className="text-xs text-white/50">•</span>
-                    <span className="text-xs text-emerald-300 font-mono">
-                      {topMatches.length} Classical Vyadhi Matches
-                    </span>
-                  </div>
-                  <p className="text-xs text-emerald-200/80 mt-1 truncate max-w-xl">
-                    Query: <span className="text-white italic">"{analysisResult.query}"</span>
-                  </p>
+            <div className="space-y-6 pb-4">
+              {topMatch ? (
+                <HeroDiagnosisCard
+                  topMatch={topMatch}
+                  safetyReport={safetyReport}
+                  labReport={labReport}
+                  isVerified={isVerified}
+                  unverifiedReason={unverifiedReason}
+                />
+              ) : (
+                <div className="glass-card rounded-2xl p-8 text-center text-xs text-slate-400">
+                  No classical Vyadhis met the retrieval threshold for this query.
                 </div>
+              )}
 
-                {topMatches.length > 0 && (
-                  <div className="flex items-center gap-2 bg-[#0a0f0d] px-3 py-1.5 rounded-lg border border-[#1c382b]">
-                    <span className="text-[11px] text-emerald-400/80">Top Match:</span>
-                    <span className="text-xs font-bold text-white">
-                      {topMatches[0].vyadhi_name}
-                    </span>
-                    <span className="text-xs font-mono font-bold text-[#4ade80]">
-                      ({topMatches[0].match_percentage.toFixed(1)}%)
-                    </span>
-                  </div>
-                )}
-              </div>
+              {topMatch && (
+                <SamhitaPerspectivesGrid
+                  samhitaPerspectives={topMatch.samhita_perspectives}
+                />
+              )}
 
-              {/* 1. Safety Guardrails Banner (Red, Amber, Green) */}
-              <SafetyBanner safetyReport={safetyReport} />
-
-              {/* 2. Extracted Lab Markers View */}
-              <LabMarkersView labReport={labReport} />
-
-              {/* 3. AyurParam Clinical Synthesis */}
               <ClinicalSynthesisView
                 clinicalSynthesis={clinicalSynthesis}
-                isVerified={isVerified}
-                unverifiedReason={unverifiedReason}
+                environmentalNotes={safetyReport?.environmental_notes || []}
               />
 
-              {/* 4. Ranked Vyadhi Cards */}
-              <div className="space-y-4">
-                <div className="flex items-center justify-between px-1">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-emerald-300 font-mono flex items-center gap-2">
-                    <BookOpen className="w-4 h-4 text-[#4ade80]" />
-                    <span>Ranked Classical Vyadhi Profiles ({topMatches.length})</span>
-                  </h3>
-                  <span className="text-[11px] text-emerald-400/70">
-                    Arranged by normalized composite match score
-                  </span>
-                </div>
-
-                {topMatches.length > 0 ? (
-                  topMatches.map((vyadhi, index) => (
-                    <VyadhiCard
-                      key={vyadhi.id || index}
-                      vyadhi={vyadhi}
-                      rank={index + 1}
-                    />
-                  ))
-                ) : (
-                  <div className="bg-[#111f17] border border-[#1c382b] rounded-xl p-6 text-center text-xs text-emerald-400/70">
-                    No classical Vyadhis met the retrieval threshold for this query.
-                  </div>
-                )}
-              </div>
+              {topMatch && (
+                <ExaminationAndWorkupSection
+                  topMatch={topMatch}
+                  otherMatches={otherMatches}
+                />
+              )}
             </div>
           )}
 
           {/* Initial Empty State / Welcome Guide */}
           {!isLoading && !analysisResult && (
-            <div className="bg-[#111f17] border border-[#1c382b] rounded-xl p-6 shadow-2xl flex flex-col gap-6">
-              <div>
-                <div className="flex items-center gap-2 mb-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-[#4ade80]" />
-                  <h2 className="text-base font-bold text-white tracking-wide">
-                    Ayurvedic Diagnostic Possibilities Engine
+            <div className="glass-card rounded-2xl p-6 sm:p-7 flex flex-col gap-6 relative overflow-hidden">
+              {/* Decorative radial orb */}
+              <div className="pointer-events-none absolute -top-24 -right-24 w-64 h-64 rounded-full bg-emerald-500/10 blur-3xl" />
+
+              <div className="relative">
+                <div className="flex items-center gap-2.5 flex-wrap mb-2.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-gradient-to-r from-emerald-400 to-teal-300 shadow-[0_0_12px_rgba(52,211,153,0.8)]" />
+                  <h2 className="text-lg font-extrabold text-white tracking-tight font-display">
+                    Samhita Diagnosis, Examination &amp; Red-Flag Triage CDSS
                   </h2>
-                  <span className="text-xs px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800 font-sanskrit">
-                    निदान पञ्चक
+                  <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-300 border border-amber-400/25 font-sanskrit font-semibold">
+                    निदान • परीक्षा • सतर्कता
                   </span>
                 </div>
-                <p className="text-xs text-emerald-300/80 leading-relaxed">
-                  Welcome, Vaidya. VaidyaMitra-AI acts as your Samhita co-pilot, retrieving verbatim classical Nidana Shlokas, validating against laboratory biomarkers, and running a 100% deterministic 6-layer patient safety engine.
+                <p className="text-xs text-slate-300/90 leading-relaxed max-w-2xl">
+                  Structured 8-Step clinical case intake combined with hybrid retrieval across Charaka, Sushruta &amp; Madhava Nidana, bedside Ashtasthana + modern physical checklists, and deterministic red-flag guardrails — strictly zero drug or diet prescriptions.
                 </p>
               </div>
 
-              {/* Step by step guide */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="bg-[#0a0f0d] border border-[#1c382b] rounded-lg p-3.5 flex flex-col gap-2">
-                  <div className="w-7 h-7 rounded-lg bg-emerald-950 text-[#4ade80] border border-emerald-800 flex items-center justify-center font-bold text-xs">
-                    1
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 relative">
+                <div className="glass-subcard rounded-xl p-4 border-t-2 border-t-emerald-400/70 hover:border-emerald-400/40 transition-all duration-200">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="text-[10px] font-mono font-bold text-emerald-300 tracking-widest">SECTION 01 • HERO &amp; TRIAGE</span>
+                    <ShieldCheck className="w-4 h-4 text-emerald-400" />
                   </div>
-                  <div className="font-semibold text-xs text-white">Select a Case or Enter Symptoms</div>
-                  <p className="text-[11px] text-emerald-400/70 leading-relaxed">
-                    Use quick-fill buttons (Amavata, Pregnant Amlapitta, Visarpa Emergency, Pediatric Pandu) or type symptoms in English, Hindi, or Sanskrit.
+                  <div className="font-bold text-sm text-white font-display">Primary Match + Red-Flag Guards</div>
+                  <p className="text-[11.5px] text-slate-400 mt-1.5 leading-relaxed">
+                    Match %, highlighted Lakshanas &amp; lab biomarkers, DKA/SBP/Urosepsis/MDR-TB crisis alerts, and pregnancy/age rule-out prompts.
                   </p>
                 </div>
 
-                <div className="bg-[#0a0f0d] border border-[#1c382b] rounded-lg p-3.5 flex flex-col gap-2">
-                  <div className="w-7 h-7 rounded-lg bg-emerald-950 text-[#4ade80] border border-emerald-800 flex items-center justify-center font-bold text-xs">
-                    2
+                <div className="glass-subcard rounded-xl p-4 border-t-2 border-t-cyan-400/70 hover:border-cyan-400/40 transition-all duration-200">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="text-[10px] font-mono font-bold text-cyan-300 tracking-widest">SECTION 02 • TRI-SAMHITA GRID</span>
+                    <BookOpen className="w-4 h-4 text-cyan-400" />
                   </div>
-                  <div className="font-semibold text-xs text-white">Upload Lab Report (Optional)</div>
-                  <p className="text-[11px] text-emerald-400/70 leading-relaxed">
-                    Drop a PDF or TXT lab report. PyMuPDF will extract biomarkers (CRP, ESR, Hb, Ferritin, RF) to correlate with classical Lakshanas.
+                  <div className="font-bold text-sm text-white font-display">Charaka • Sushruta • Madhava</div>
+                  <p className="text-[11.5px] text-slate-400 mt-1.5 leading-relaxed">
+                    Side-by-side 3-column perspectives showing verbatim Sanskrit Shlokas, citations, and each Acharya&apos;s diagnostic clinical focus.
                   </p>
                 </div>
 
-                <div className="bg-[#0a0f0d] border border-[#1c382b] rounded-lg p-3.5 flex flex-col gap-2">
-                  <div className="w-7 h-7 rounded-lg bg-emerald-950 text-[#4ade80] border border-emerald-800 flex items-center justify-center font-bold text-xs">
-                    3
+                <div className="glass-subcard rounded-xl p-4 border-t-2 border-t-amber-400/70 hover:border-amber-400/40 transition-all duration-200">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="text-[10px] font-mono font-bold text-amber-300 tracking-widest">SECTION 03 • AYURPARAM 2.9B</span>
+                    <Sparkles className="w-4 h-4 text-amber-300" />
                   </div>
-                  <div className="font-semibold text-xs text-white">Review Possibilities & Safety</div>
-                  <p className="text-[11px] text-emerald-400/70 leading-relaxed">
-                    View ranked Samhita citations, verbatim Shlokas, contraindicated formulations, pediatric reductions, and seasonal warnings.
+                  <div className="font-bold text-sm text-white font-display">3–4 Line Clinical Synthesis</div>
+                  <p className="text-[11.5px] text-slate-400 mt-1.5 leading-relaxed">
+                    Compact &lt;100-word flattened clinical reasoning connecting Lakshanas, lab cutoffs, subtype phenotype &amp; urgent bedside exam.
+                  </p>
+                </div>
+
+                <div className="glass-subcard rounded-xl p-4 border-t-2 border-t-teal-400/70 hover:border-teal-400/40 transition-all duration-200">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="text-[10px] font-mono font-bold text-teal-300 tracking-widest">SECTION 04 • WORKUP &amp; PARIKSHA</span>
+                    <div className="flex items-center gap-1">
+                      <FlaskConical className="w-3.5 h-3.5 text-cyan-400" />
+                      <Stethoscope className="w-3.5 h-3.5 text-teal-400" />
+                    </div>
+                  </div>
+                  <div className="font-bold text-sm text-white font-display">Labs, Ashtasthana &amp; #2/#3 Rank</div>
+                  <p className="text-[11.5px] text-slate-400 mt-1.5 leading-relaxed">
+                    Confirmatory biomarkers, 8-fold Ashtasthana + modern physical checklists, and collapsible #2 &amp; #3 differential cards.
                   </p>
                 </div>
               </div>
 
-              {/* 6-Layer Safety Highlight */}
-              <div className="bg-[#0a0f0d]/80 border border-[#1c382b] rounded-lg p-4">
-                <div className="flex items-center gap-2 text-xs font-bold text-emerald-300 uppercase tracking-wider mb-2 font-mono">
-                  <ShieldCheck className="w-4 h-4 text-[#4ade80]" />
-                  <span>Deterministic 6-Layer Clinical Safety Engine</span>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-[11px] text-emerald-400/90 font-mono">
-                  <div className="bg-[#111f17] p-2 rounded border border-[#1c382b]/80">
-                    🛡️ Pregnancy & Lactation Block
-                  </div>
-                  <div className="bg-[#111f17] p-2 rounded border border-[#1c382b]/80">
-                    ⚖️ Pediatric Sharangdhara Matra
-                  </div>
-                  <div className="bg-[#111f17] p-2 rounded border border-[#1c382b]/80">
-                    🍂 Ritucharya Seasonal Rules
-                  </div>
-                  <div className="bg-[#111f17] p-2 rounded border border-[#1c382b]/80">
-                    🍯 Anupana & Viruddha Check
-                  </div>
-                  <div className="bg-[#111f17] p-2 rounded border border-[#1c382b]/80">
-                    🚨 Asadhya Emergency Referral
-                  </div>
-                  <div className="bg-[#111f17] p-2 rounded border border-[#1c382b]/80">
-                    ⚗️ Rasa-Shastra Toxic Caution
-                  </div>
-                </div>
-              </div>
-
-              {/* Prompt to start */}
-              <div className="text-center py-2 text-xs text-emerald-400/80">
-                <span>👈 Fill out patient pariksha on the left and click </span>
-                <strong className="text-white">"Analyze Rogi Case"</strong>
-                <span> to begin.</span>
+              <div className="flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-white/[0.025] border border-white/[0.06] text-xs text-slate-300">
+                <ArrowLeft className="w-4 h-4 text-emerald-400 animate-pulse shrink-0" />
+                <span>
+                  Click any <strong className="text-emerald-300">Load Demo Case</strong> card or fill the 8-Step Clinical Case Sheet on the left to begin.
+                </span>
               </div>
             </div>
           )}
